@@ -1,6 +1,6 @@
 // Bundles the npm packages plugins use into their vendor folders, because Aurral installs none.
 // node-taglib-sharp is LGPL, so it stays a file of its own that anyone can rebuild or replace.
-import { copyFile, readFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -39,3 +39,18 @@ for (const copy of copies) {
   for (const name of ["taglib.js", "LICENSE-node-taglib-sharp", "NOTICE.md"])
     await copyFile(path.join(vendor, name), path.join(copy, name));
 }
+
+const entries = await readdir(root, { withFileTypes: true });
+const manifests = [];
+for (const entry of entries) {
+  if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
+  const manifestPath = path.join(root, entry.name, "manifest.json");
+  const raw = await readFile(manifestPath, "utf8").catch(() => null);
+  if (!raw) continue;
+  manifests.push(JSON.parse(raw));
+}
+manifests.sort((a, b) => a.name.localeCompare(b.name));
+await writeFile(
+  path.join(root, "catalog.json"),
+  `${JSON.stringify({ version: 1, plugins: manifests }, null, 2)}\n`,
+);

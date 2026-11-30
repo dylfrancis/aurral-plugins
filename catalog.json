@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "lidarr",
+      "name": "Lidarr",
+      "version": "0.3.0",
+      "api": 1,
+      "description": "Downloads albums through Lidarr. Lidarr grabs and files each album in its own folder, and Aurral plays it from there.",
+      "repository": "https://github.com/lklynet/aurral-plugins",
+      "uses": [
+        "Your Lidarr server"
+      ],
+      "settings": [
+        {
+          "key": "url",
+          "label": "Lidarr URL",
+          "type": "text",
+          "required": true,
+          "help": "Like http://192.168.1.10:8686"
+        },
+        {
+          "key": "apiKey",
+          "label": "API key",
+          "type": "password",
+          "required": true,
+          "help": "In Lidarr, under Settings > General."
+        },
+        {
+          "key": "rootFolder",
+          "label": "Root folder for new artists",
+          "type": "text",
+          "help": "Leave empty to use Lidarr's first root folder."
+        }
+      ],
+      "test": true,
+      "actions": [],
+      "events": [],
+      "downloadSource": {
+        "tracks": false,
+        "albums": true,
+        "keeps": true
+      },
+      "importList": null,
+      "schedule": null,
+      "apiAccess": false
+    },
+    {
+      "id": "metadata",
+      "name": "Metadata",
+      "version": "0.2.0",
+      "api": 1,
+      "description": "Finishes the tags on new downloads and on albums you choose: embeds the cover, saves lyrics, adds release details from MusicBrainz, cleans out junk tags, and adds ReplayGain.",
+      "repository": "https://github.com/lklynet/aurral-plugins",
+      "uses": [
+        "Your Library folder's files",
+        "musicbrainz.org",
+        "coverartarchive.org",
+        "lrclib.net",
+        "ffmpeg, for ReplayGain"
+      ],
+      "settings": [
+        {
+          "key": "covers",
+          "label": "Embed covers",
+          "type": "boolean",
+          "help": "Puts the album cover inside each file: the album folder's cover, or the front cover on the Cover Art Archive."
+        },
+        {
+          "key": "preferDigital",
+          "label": "Prefer digital covers",
+          "type": "boolean",
+          "help": "Takes a cover from the Cover Art Archive from the album's digital release first, worldwide first, then a plain CD release, because a CD release's cover is often a photo of the case. A cover in the album folder still comes first."
+        },
+        {
+          "key": "lyricsFile",
+          "label": "Save lyrics files",
+          "type": "boolean",
+          "help": "Saves synced lyrics from LRCLIB in an .lrc file next to each track."
+        },
+        {
+          "key": "lyricsEmbed",
+          "label": "Embed lyrics",
+          "type": "boolean",
+          "help": "Puts lyrics from LRCLIB inside each file: synced when LRCLIB has them, plain otherwise."
+        },
+        {
+          "key": "details",
+          "label": "Add release details",
+          "type": "boolean",
+          "help": "Adds each track's full artist credit, the release date, original date, label, catalog number, barcode, ISRC, media, release type, track and disc totals, and sort names from MusicBrainz."
+        },
+        {
+          "key": "clean",
+          "label": "Clean tags",
+          "type": "boolean",
+          "help": "Removes encoder notes, web links, purchase details, private frames, pictures other than the cover, old ID3v1 and APE tags, and leftover track, disc and album artist fields that disagree with the real ones. Moves MP3 tags to ID3v2.4."
+        },
+        {
+          "key": "replayGain",
+          "label": "Add ReplayGain",
+          "type": "boolean",
+          "help": "Measures loudness with ffmpeg and adds track and album gain, for players other than Aurral. Aurral levels volume on its own. Uses a lot of CPU."
+        },
+        {
+          "key": "replace",
+          "label": "Replace existing values",
+          "type": "boolean",
+          "help": "Off: fills in only what a file is missing. On: also replaces the cover, lyrics, release details, and ReplayGain a file already has."
+        },
+        {
+          "key": "sweep",
+          "label": "Sweep the library every night",
+          "type": "boolean",
+          "help": "Each night, does what's turned on above for files that are new or changed since the plugin last handled them, for up to 6 hours. A library too big for one night carries on the next. Changing a setting has it look at every file again. With ReplayGain on, the first sweep measures every track."
+        },
+        {
+          "key": "sweepHour",
+          "label": "Hour to start the sweep",
+          "type": "number",
+          "help": "0 to 23, in the server's time zone. Leave it empty to start at 3. The sweep stops 6 hours later."
+        },
+        {
+          "key": "dryRun",
+          "label": "Dry run",
+          "type": "boolean",
+          "help": "Logs what the plugin would change, under plugin:metadata in Aurral's log, without changing any file."
+        }
+      ],
+      "test": true,
+      "actions": [
+        {
+          "id": "fixAlbum",
+          "label": "Fix metadata",
+          "target": "album",
+          "admin": true,
+          "background": true
+        },
+        {
+          "id": "fixTracks",
+          "label": "Fix metadata",
+          "target": "track",
+          "admin": true,
+          "background": true
+        }
+      ],
+      "events": [
+        "download.finished"
+      ],
+      "downloadSource": null,
+      "importList": null,
+      "schedule": "15m",
+      "apiAccess": false
+    },
+    {
+      "id": "organizer",
+      "name": "Organizer",
+      "version": "0.1.0",
+      "api": 1,
+      "description": "Moves finished downloads out of the Library folder into a folder of your own, named the way you name your music.",
+      "repository": "https://github.com/lklynet/aurral-plugins",
+      "uses": [
+        "Your Library folder's files",
+        "The folder you choose"
+      ],
+      "settings": [
+        {
+          "key": "folder",
+          "label": "Your folder",
+          "type": "text",
+          "required": true,
+          "help": "The full path of the folder to move music into. Add it under Settings > Library > Read-only folders first, so Aurral keeps playing what the plugin moves there."
+        },
+        {
+          "key": "albumFolder",
+          "label": "Album folder",
+          "type": "text",
+          "help": "Leave it empty for {artist}/{album} ({year}). Use / for a folder inside a folder. Fields: {artist}, {album}, {year}, {disc}, {track}, {title}, {trackartist}. {track:00} pads a number with zeros."
+        },
+        {
+          "key": "trackFile",
+          "label": "Track file",
+          "type": "text",
+          "help": "Leave it empty for {track:00} {title}. The file keeps its extension."
+        },
+        {
+          "key": "multiDiscTrackFile",
+          "label": "Track file on albums with several discs",
+          "type": "text",
+          "help": "Leave it empty for {disc:00}-{track:00} {title}."
+        },
+        {
+          "key": "wait",
+          "label": "Minutes to wait after an album's last download",
+          "type": "number",
+          "help": "Leave it empty for 30. Gives Aurral and other plugins, like Metadata, time to finish with the files first."
+        },
+        {
+          "key": "dryRun",
+          "label": "Dry run",
+          "type": "boolean",
+          "help": "Logs where each file would go, under plugin:organizer in Aurral's log, without moving anything."
+        }
+      ],
+      "test": true,
+      "actions": [],
+      "events": [
+        "download.finished"
+      ],
+      "downloadSource": null,
+      "importList": null,
+      "schedule": "15m",
+      "apiAccess": false
+    },
+    {
+      "id": "road-trip",
+      "name": "Road Trip",
+      "version": "0.2.1",
+      "api": 1,
+      "description": "Turns Google Maps directions into a playlist as long as the drive, with songs named after the towns you pass and artists from those towns, in the order you reach them.",
+      "repository": "https://github.com/lklynet/aurral-plugins",
+      "uses": [
+        "routing.openstreetmap.de",
+        "nominatim.openstreetmap.org",
+        "query.wikidata.org",
+        "musicbrainz.org",
+        "listenbrainz.org",
+        "deezer.com"
+      ],
+      "settings": [],
+      "test": false,
+      "actions": [],
+      "events": [],
+      "downloadSource": null,
+      "importList": {
+        "label": "Road Trip",
+        "hosts": [
+          "google.com",
+          "goo.gl"
+        ],
+        "sync": false
+      },
+      "schedule": null,
+      "apiAccess": false
+    },
+    {
+      "id": "setlists",
+      "name": "Setlists",
+      "version": "0.1.0",
+      "api": 1,
+      "description": "Imports setlist.fm links as playlists: one show in order, or an artist's current tour with every song played on it so far.",
+      "repository": "https://github.com/lklynet/aurral-plugins",
+      "uses": [
+        "api.setlist.fm"
+      ],
+      "settings": [
+        {
+          "key": "apiKey",
+          "label": "API key",
+          "type": "password",
+          "required": true,
+          "help": "Apply for a free key at setlist.fm/settings/api. It is free for non-commercial use."
+        }
+      ],
+      "test": true,
+      "actions": [],
+      "events": [],
+      "downloadSource": null,
+      "importList": {
+        "label": "setlist.fm",
+        "hosts": [
+          "setlist.fm"
+        ],
+        "sync": true
+      },
+      "schedule": null,
+      "apiAccess": false
+    }
+  ]
+}
