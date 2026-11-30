@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const vendor = path.join(root, "metadata/vendor");
+const vendors = ["metadata", "organizer"].map((plugin) => path.join(root, plugin, "vendor"));
+const [vendor, ...copies] = vendors;
 const taglib = path.join(root, "node_modules/node-taglib-sharp");
 const { version } = JSON.parse(await readFile(path.join(taglib, "package.json"), "utf8"));
 
@@ -34,3 +35,7 @@ await build({
   logLevel: "warning",
 });
 await copyFile(path.join(taglib, "LICENSE"), path.join(vendor, "LICENSE-node-taglib-sharp"));
+for (const copy of copies) {
+  for (const name of ["taglib.js", "LICENSE-node-taglib-sharp", "NOTICE.md"])
+    await copyFile(path.join(vendor, name), path.join(copy, name));
+}

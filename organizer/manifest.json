@@ -1,0 +1,55 @@
+{
+  "id": "organizer",
+  "name": "Organizer",
+  "version": "0.1.0",
+  "api": 1,
+  "description": "Moves finished downloads out of the Library folder into a folder of your own, named the way you name your music.",
+  "repository": "https://github.com/lklynet/aurral-plugins",
+  "uses": ["Your Library folder's files", "The folder you choose"],
+  "settings": [
+    {
+      "key": "folder",
+      "label": "Your folder",
+      "type": "text",
+      "required": true,
+      "help": "The full path of the folder to move music into. Add it under Settings > Library > Read-only folders first, so Aurral keeps playing what the plugin moves there."
+    },
+    {
+      "key": "albumFolder",
+      "label": "Album folder",
+      "type": "text",
+      "help": "Leave it empty for {artist}/{album} ({year}). Use / for a folder inside a folder. Fields: {artist}, {album}, {year}, {disc}, {track}, {title}, {trackartist}. {track:00} pads a number with zeros."
+    },
+    {
+      "key": "trackFile",
+      "label": "Track file",
+      "type": "text",
+      "help": "Leave it empty for {track:00} {title}. The file keeps its extension."
+    },
+    {
+      "key": "multiDiscTrackFile",
+      "label": "Track file on albums with several discs",
+      "type": "text",
+      "help": "Leave it empty for {disc:00}-{track:00} {title}."
+    },
+    {
+      "key": "wait",
+      "label": "Minutes to wait after an album's last download",
+      "type": "number",
+      "help": "Leave it empty for 30. Gives Aurral and other plugins, like Metadata, time to finish with the files first."
+    },
+    {
+      "key": "dryRun",
+      "label": "Dry run",
+      "type": "boolean",
+      "help": "Logs where each file would go, under plugin:organizer in Aurral's log, without moving anything."
+    }
+  ],
+  "test": true,
+  "actions": [],
+  "events": ["download.finished"],
+  "downloadSource": null,
+  "importList": null,
+  "schedule": "15m",
+  "apiAccess": false
+}
