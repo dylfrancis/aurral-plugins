@@ -82,7 +82,7 @@
           "key": "lyricsFile",
           "label": "Save lyrics files",
           "type": "boolean",
-          "help": "Saves synced lyrics from LRCLIB in an .lrc file next to each track."
+          "help": "Saves synced lyrics from LRCLIB in an .lrc file next to each track. Aurral saves one for new downloads itself, so this fills in tracks already in the Library and ones LRCLIB finds only by search."
         },
         {
           "key": "lyricsEmbed",
