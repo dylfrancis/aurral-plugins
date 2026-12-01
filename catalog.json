@@ -4,7 +4,7 @@
     {
       "id": "lidarr",
       "name": "Lidarr",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "api": 1,
       "description": "Downloads albums through Lidarr. Lidarr grabs and files each album in its own folder, and Aurral plays it from there.",
       "repository": "https://github.com/lklynet/aurral-plugins",
@@ -31,6 +31,12 @@
           "label": "Root folder for new artists",
           "type": "text",
           "help": "Leave empty to use Lidarr's first root folder."
+        },
+        {
+          "key": "inheritMonitoringDefaults",
+          "label": "Use root folder monitoring defaults for new artists",
+          "type": "boolean",
+          "help": "Off: monitor only the requested album. On: new artists inherit the selected root folder's album and future-release monitoring defaults. Lidarr may automatically download other albums for that artist. The requested album stays monitored; existing artists are unchanged."
         }
       ],
       "test": true,

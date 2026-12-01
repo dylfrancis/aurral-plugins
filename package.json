@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test lidarr/index.test.js",
     "build": "node scripts/build.js"
   },
   "devDependencies": {

@@ -72,16 +72,23 @@ async function addAlbum(call, settings, found) {
     artist: {
       ...found.artist,
       monitored: true,
-      monitorNewItems: "none",
+      monitorNewItems: settings.inheritMonitoringDefaults === true
+        ? (root.defaultNewItemMonitorOption ?? "none")
+        : "none",
       rootFolderPath: root.path,
       qualityProfileId: root.defaultQualityProfileId,
       metadataProfileId: root.defaultMetadataProfileId,
       tags: [tag.id],
-      addOptions: {
-        monitor: "missing",
-        albumsToMonitor: [found.foreignAlbumId],
-        searchForMissingAlbums: false,
-      },
+      addOptions: settings.inheritMonitoringDefaults === true
+        ? {
+            monitor: root.defaultMonitorOption ?? "none",
+            searchForMissingAlbums: false,
+          }
+        : {
+            monitor: "missing",
+            albumsToMonitor: [found.foreignAlbumId],
+            searchForMissingAlbums: false,
+          },
     },
   });
 }
@@ -110,22 +117,35 @@ export default {
     async downloadAlbum({ settings, result }) {
       const call = client(settings);
       const [existing] = await call(`/album?foreignAlbumId=${result.id}`);
-      const album = existing ?? (await addAlbum(call, settings, await lookup(call, result.id)));
-      if (complete(album)) return { pending: `${album.id}@` };
+      const found = existing ? null : await lookup(call, result.id);
+      const inherit = settings.inheritMonitoringDefaults === true && found && !found.artist.id;
+      const album = existing ?? (await addAlbum(call, settings, found));
+      const suffix = inherit ? "@root" : "";
+      if (complete(album)) return { pending: `${album.id}@${suffix}` };
       if (!album.monitored)
         await call("/album/monitor", { albumIds: [album.id], monitored: true }, "PUT");
       const search = await call("/command", { name: "AlbumSearch", albumIds: [album.id] });
-      return { pending: `${album.id}@${search.queued}` };
+      return { pending: `${album.id}@${search.queued}${suffix}` };
     },
     async status({ settings, id }) {
       const call = client(settings);
-      const [albumId, since] = id.split("@");
+      const [albumId, since, monitoring] = id.split("@");
+      let album = await call(`/album/${albumId}`);
+      if (monitoring === "root") {
+        // Initial scanning applies addOptions after the album-creation response.
+        const artist = await call(`/artist/${album.artistId}`);
+        if (artist.addOptions) return { done: false };
+        // The scan may have changed monitoring after our first album read.
+        album = await call(`/album/${albumId}`);
+        if (!album.monitored)
+          await call("/album/monitor", { albumIds: [album.id], monitored: true }, "PUT");
+      }
       const finish = async () => {
         const files = await call(`/trackfile?albumId=${albumId}`);
         if (!files.length) throw new Error("Lidarr found nothing to download for this album");
         return { done: true, filed: files.length };
       };
-      if (complete(await call(`/album/${albumId}`))) return finish();
+      if (complete(album)) return finish();
       const queue = await call(`/queue/details?albumIds=${albumId}`);
       const stuck = queue.find((item) => STUCK.has(item.trackedDownloadState));
       if (stuck) {
