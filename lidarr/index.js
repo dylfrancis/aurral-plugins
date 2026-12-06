@@ -51,13 +51,17 @@ const lookup = async (call, mbid) => (await call(`/album/lookup?term=lidarr:${mb
 const complete = ({ statistics }) =>
   statistics?.trackCount > 0 && statistics.trackFileCount >= statistics.trackCount;
 
-async function searching(call, albumId) {
+// Any queued or running command for the album or its artist: the search we
+// started, Lidarr's own search after adding an artist, or a refresh still
+// filling in the album's releases.
+async function busy(call, albumId, artistId) {
   const commands = await call("/command");
   return commands.some(
-    (command) =>
-      command.name === "AlbumSearch" &&
-      command.body?.albumIds?.includes(albumId) &&
-      (command.status === "queued" || command.status === "started"),
+    ({ status, body }) =>
+      (status === "queued" || status === "started") &&
+      (body?.albumIds?.includes(albumId) ||
+        body?.artistId === artistId ||
+        body?.artistIds?.includes(artistId)),
   );
 }
 
@@ -85,9 +89,11 @@ async function addAlbum(call, settings, found) {
             searchForMissingAlbums: false,
           }
         : {
+            // Only the requested album is monitored, so this searches just that
+            // album, and only once Lidarr has finished adding the artist.
             monitor: "missing",
             albumsToMonitor: [found.foreignAlbumId],
-            searchForMissingAlbums: false,
+            searchForMissingAlbums: true,
           },
     },
   });
@@ -120,6 +126,10 @@ export default {
       const found = existing ? null : await lookup(call, result.id);
       const inherit = settings.inheritMonitoringDefaults === true && found && !found.artist.id;
       const album = existing ?? (await addAlbum(call, settings, found));
+      // A search started while Lidarr is still refreshing a new artist finds
+      // releases but grabs none, so for a new artist Lidarr searches itself.
+      if (found && !found.artist.id && !inherit)
+        return { pending: `${album.id}@${new Date().toISOString()}@new` };
       const suffix = inherit ? "@root" : "";
       if (complete(album)) return { pending: `${album.id}@${suffix}` };
       if (!album.monitored)
@@ -131,10 +141,12 @@ export default {
       const call = client(settings);
       const [albumId, since, monitoring] = id.split("@");
       let album = await call(`/album/${albumId}`);
-      if (monitoring === "root") {
+      if (monitoring === "root" || monitoring === "new") {
         // Initial scanning applies addOptions after the album-creation response.
         const artist = await call(`/artist/${album.artistId}`);
         if (artist.addOptions) return { done: false };
+      }
+      if (monitoring === "root") {
         // The scan may have changed monitoring after our first album read.
         album = await call(`/album/${albumId}`);
         if (!album.monitored)
@@ -152,7 +164,8 @@ export default {
         const reason = stuck.statusMessages?.flatMap((entry) => entry.messages ?? [])[0];
         throw new Error(`Lidarr couldn't import ${stuck.title}${reason ? `: ${reason}` : ""}`);
       }
-      if (queue.length || (await searching(call, Number(albumId)))) return { done: false };
+      if (queue.length || (await busy(call, Number(albumId), album.artistId)))
+        return { done: false };
       const { records } = await call(
         `/history?albumId=${albumId}&pageSize=1&sortKey=date&sortDirection=descending`,
       );

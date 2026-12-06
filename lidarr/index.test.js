@@ -6,7 +6,8 @@ const mbid = "00000000-0000-4000-8000-000000000001";
 
 // Synthetic HTTP boundary only: no native servers, credentials or downloads.
 function harness(t, { monitor = "all", future = "all", existingArtist = false,
-  existingAlbum = false, complete = false, delayed = false, scanOnArtistRead = false, roots } = {}) {
+  existingAlbum = false, complete = false, delayed = false, scanOnArtistRead = false, roots,
+  queue = [{ trackedDownloadState: "downloading" }], commands = [], history = [], files = [{ id: 1 }] } = {}) {
   const calls = [];
   const artist = { id: existingArtist ? 7 : 0, artistName: "Fixture Artist" };
   const album = { id: 11, artistId: 7, foreignAlbumId: mbid, title: "Fixture Album",
@@ -56,12 +57,14 @@ function harness(t, { monitor = "all", future = "all", existingArtist = false,
       if (scanOnArtistRead) finishScan();
       response = artist;
     }
-    else if (path === "/trackfile?albumId=11") response = [{ id: 1 }];
-    else if (path === "/queue/details?albumIds=11") response = [{ trackedDownloadState: "downloading" }];
+    else if (path === "/trackfile?albumId=11") response = files;
+    else if (path === "/queue/details?albumIds=11") response = queue;
+    else if (path === "/command" && options.method === "GET") response = commands;
+    else if (path.startsWith("/history?albumId=11&")) response = { records: history };
     else throw new Error(`Unexpected HTTP call: ${options.method} ${path}`);
     return new Response(JSON.stringify(response), { headers: { "Content-Type": "application/json" } });
   });
-  return { calls, album, artist, root, finishScan,
+  return { calls, album, artist, root, finishScan, commands,
     get added() { return added; }, get otherMonitored() { return otherMonitored; } };
 }
 const settings = { url: "https://lidarr.example", apiKey: "synthetic-test-key" };
@@ -101,14 +104,51 @@ for (const value of [undefined, false, "false", "true"]) {
     const pending = await request({ inheritMonitoringDefaults: value });
     assert.equal(h.added.artist.monitorNewItems, "none");
     assert.deepEqual(h.added.artist.addOptions, {
-      monitor: "missing", albumsToMonitor: [mbid], searchForMissingAlbums: false,
+      monitor: "missing", albumsToMonitor: [mbid], searchForMissingAlbums: true,
     });
     assert.equal(h.otherMonitored, false);
-    assert.equal(pending.pending.split("@").length, 2);
-    await plugin.downloadSource.status({ settings, id: pending.pending });
-    assert.equal(h.calls.some((c) => c.path.startsWith("/artist/")), false);
+    assert.match(pending.pending, /^11@.+@new$/);
   });
 }
+
+test("new artists leave the search to Lidarr until it has added them", async (t) => {
+  const h = harness(t);
+  const pending = await request();
+  assert.equal(h.calls.some((c) => c.path === "/command"), false);
+  assert.deepEqual(await plugin.downloadSource.status({ settings, id: pending.pending }), { done: false });
+  assert.equal(h.calls.some((c) => c.path.startsWith("/queue")), false);
+  h.finishScan();
+  assert.deepEqual(await plugin.downloadSource.status({ settings, id: pending.pending }), { done: false });
+  assert.equal(h.calls.some((c) => c.path.startsWith("/queue")), true);
+  assert.equal(h.calls.some((c) => c.method === "POST" && c.path === "/command"), false);
+});
+
+for (const body of [{ artistId: 7 }, { artistIds: [7] }, { albumIds: [11] }]) {
+  test(`nothing found waits while Lidarr still runs ${JSON.stringify(body)}`, async (t) => {
+    const h = harness(t, { queue: [], files: [],
+      commands: [{ name: "Any", status: "started", body }] });
+    const id = "11@2026-01-01T00:00:00Z";
+    assert.deepEqual(await plugin.downloadSource.status({ settings, id }), { done: false });
+    h.commands.length = 0;
+    await assert.rejects(plugin.downloadSource.status({ settings, id }), /found nothing/);
+  });
+}
+
+test("commands for other artists or finished commands don't hold a failed search", async (t) => {
+  harness(t, { queue: [], files: [], commands: [
+    { status: "started", body: { artistId: 8 } },
+    { status: "completed", body: { albumIds: [11] } },
+  ] });
+  await assert.rejects(
+    plugin.downloadSource.status({ settings, id: "11@2026-01-01T00:00:00Z" }), /found nothing/);
+});
+
+test("a grab after the request keeps waiting for the import", async (t) => {
+  harness(t, { queue: [], files: [],
+    history: [{ date: "2026-01-01T00:00:05Z", eventType: "grabbed" }] });
+  assert.deepEqual(
+    await plugin.downloadSource.status({ settings, id: "11@2026-01-01T00:00:00Z" }), { done: false });
+});
 
 test("existing artists do not inherit monitoring or change unrelated albums", async (t) => {
   const h = harness(t, { existingArtist: true });

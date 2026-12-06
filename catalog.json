@@ -4,7 +4,7 @@
     {
       "id": "lidarr",
       "name": "Lidarr",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "api": 1,
       "description": "Downloads albums through Lidarr. Lidarr grabs and files each album in its own folder, and Aurral plays it from there.",
       "repository": "https://github.com/lklynet/aurral-plugins",
