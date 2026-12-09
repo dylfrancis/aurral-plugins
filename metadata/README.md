@@ -36,7 +36,7 @@ Needs an Aurral with plugins, currently nightly.
 
 - The plugin only changes files in the Library folder. Read-only folders belong to other apps, like Lidarr, so it skips them, and it skips Aurral's own folders, like flows.
 - When the new tags fit in the space the old ones took, as they usually do in FLAC and MP3 files, it writes only the bytes that changed. A crash in the middle can leave the tags half written, but never the audio.
-- When the tags don't fit, it writes the file to a copy beside it and moves the copy into place, so a crash never leaves half a file. The copy gets 64 KB of spare tag space in FLAC and MP3 files, so the next edits fit.
+- When the tags don't fit, it writes the file to a copy beside it and moves the copy into place, so a crash never leaves half a file. The copy gets 64 KB of spare tag space in FLAC and MP3 files, so the next edits fit. A FLAC file can't keep more than 16 MB of spare space, so when its tags shrink by more than that, as when a huge cover or booklet scans go, it gets the same 64 KB and gets smaller.
 - A file hardlinked from a download client, like a torrent that's still seeding, always gets its own copy, and the client's file stays as it was.
 - Album gain covers every track of the album in the folder. When a track joins the album later, the plugin measures the album again and updates its other tracks.
 - It caches what MusicBrainz says about each release for 30 days in its data folder.
@@ -48,6 +48,7 @@ Needs an Aurral with plugins, currently nightly.
 - Changing a setting that affects files, or updating the plugin, has the next sweep look at every file again.
 - A file that hasn't changed isn't looked up again, so lyrics or a cover that LRCLIB or the Cover Art Archive adds later reach it only when it changes, after a setting change, or with **Fix metadata**.
 - A track whose lookup failed, for example because LRCLIB was down, isn't recorded, so the next sweep tries it again.
+- A file the plugin can't read or save, like a damaged one, is recorded anyway, so the log names it once, and the sweep tries it again only once the file changes or the plugin is updated. A file that failed for a reason outside it, like a full disk, gets tried again the next night.
 - For files that did change, a sweep skips an album the Cover Art Archive had no cover for, or a track LRCLIB had no lyrics for, in the last two weeks. **Fix metadata** always asks again.
 - With ReplayGain on, the first sweep measures every track in the library, which takes a lot of CPU for a while. Later sweeps only measure new tracks.
 - An album folder too big to finish in one 10-minute run is skipped after three tries, with a line in the log. Run **Fix metadata** on it instead, which gets 30 minutes. The same goes for a download.

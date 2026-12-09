@@ -66,7 +66,8 @@ export async function saveLrc(audioPath, synced, { replace, dryRun }) {
   const current = await fs.readFile(target, "utf8").catch(() => null);
   if (current !== null && (!replace || current.trim() === synced.trim())) return false;
   if (dryRun) return true;
-  const working = path.join(path.dirname(target), `.${path.basename(target)}.${randomUUID()}`);
+  // The track's own name may be near the 255-byte limit on a name, so this one leaves it out.
+  const working = path.join(path.dirname(target), `.${randomUUID()}.lrc`);
   await fs.writeFile(working, `${synced.trim()}\n`);
   await fs.rename(working, target);
   return true;

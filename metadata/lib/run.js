@@ -21,7 +21,7 @@ import {
 } from "./musicbrainz.js";
 import { checkTime, OutOfTime, PLUGIN_VERSION } from "./net.js";
 import { loadSeen, signature } from "./seen.js";
-import { inspect, rewrite, UnsupportedFile } from "./tags.js";
+import { FileChanged, inspect, rewrite, UnsupportedFile } from "./tags.js";
 
 export const FEATURES = [
   ["covers", "embed covers"],
@@ -433,6 +433,17 @@ export async function changedFiles(run, paths) {
   return changed;
 }
 
+// A file another app moved or deleted while the plugin worked on it counts as missing, like one
+// gone before the plugin got to it.
+async function failed(run, filePath, error) {
+  if (error.code === "ENOENT" && !(await statOf(filePath))) skip(run, "that are missing");
+  else problem(run, filePath, error);
+}
+
+// File system errors carry a code and may pass, like a full disk. Anything else came from the
+// file's own bytes, so the plugin would fail the same way on it until it or the plugin changes.
+const failsAgain = (error) => !error.code && !(error instanceof FileChanged);
+
 async function processFolderTracks(run, folder, paths) {
   const items = [];
   for (const filePath of paths) {
@@ -441,7 +452,7 @@ async function processFolderTracks(run, folder, paths) {
     } catch (error) {
       run.finished.add(filePath);
       if (error instanceof UnsupportedFile) skip(run, error.message);
-      else problem(run, filePath, error);
+      else await failed(run, filePath, error);
       // The file won't read any better tomorrow, so the sweep leaves it until it changes.
       await remember(run, filePath);
     }
@@ -457,7 +468,9 @@ async function processFolderTracks(run, folder, paths) {
       if (!run.retry.has(item.path)) await remember(run, item.path);
     } catch (error) {
       if (error instanceof OutOfTime) throw error;
-      problem(run, item.path, error);
+      await failed(run, item.path, error);
+      // Like a file that won't read, one that won't save is left until it or the plugin changes.
+      if (failsAgain(error) && !run.retry.has(item.path)) await remember(run, item.path);
     }
     run.finished.add(item.path);
   }

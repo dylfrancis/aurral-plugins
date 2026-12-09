@@ -18,7 +18,7 @@ export const {
   StringType,
   TagTypes,
 } = taglib;
-const { MpegAudioFileSettings, SeekOrigin } = taglib;
+const { FlacBlock, FlacBlockType, MpegAudioFileSettings, SeekOrigin } = taglib;
 
 // The same setting Aurral writes genres with.
 Id3v2Settings.useNumericGenres = false;
@@ -382,6 +382,20 @@ class OverlayStream {
 const PADDING_BYTES = 64 * 1024;
 const FILLER = "AURRAL_PADDING";
 
+// taglib turns all the space a smaller FLAC tag frees into one padding block, and throws when that
+// passes the 16 MB a block can hold, as when a huge cover goes from a file with lots of padding.
+// Such a tag gets the usual padding instead, and the audio moves up.
+const MAX_FLAC_BLOCK_BYTES = 2 ** 24 - 1;
+const flacBlockFromData = FlacBlock.fromData;
+FlacBlock.fromData = (type, data) =>
+  flacBlockFromData.call(
+    FlacBlock,
+    type,
+    type === FlacBlockType.Padding && data.length > MAX_FLAC_BLOCK_BYTES
+      ? ByteVector.fromSize(PADDING_BYTES)
+      : data,
+  );
+
 function addFiller(file) {
   const extension = path.extname(file.name).toLowerCase();
   if (extension === ".flac") {
@@ -413,8 +427,14 @@ function saveWith(filePath, edit) {
   }
 }
 
-const CHANGED_WHILE_WRITING =
-  "changed while the plugin was writing it, so the plugin left it alone";
+// Thrown when another app changes the file while the plugin writes it. The file stays as that app
+// left it, for the next run.
+export class FileChanged extends Error {
+  constructor() {
+    super("changed while the plugin was writing it, so the plugin left it alone");
+  }
+}
+
 const changedSince = (before, now) => now.mtimeMs !== before.mtimeMs || now.size !== before.size;
 
 // Writes the changed bytes into the file. Returns false when the plugin may replace the file but
@@ -428,7 +448,7 @@ async function writeInPlace(filePath, runs, before) {
     throw error;
   }
   try {
-    if (changedSince(before, await handle.stat())) throw new Error(CHANGED_WHILE_WRITING);
+    if (changedSince(before, await handle.stat())) throw new FileChanged();
     for (const { position, bytes } of runs) await handle.write(bytes, 0, bytes.length, position);
     return true;
   } finally {
@@ -438,12 +458,10 @@ async function writeInPlace(filePath, runs, before) {
 
 // Edits a copy beside the file and moves it into place, so a crash never leaves half a file and
 // another link to the file keeps the file as it was. A FLAC or MP3 whose size changes gets padding.
+// The copy's name leaves out the file's own, which may be near the 255-byte limit on a name.
 async function writeCopy(filePath, edit, before, resized) {
   const extension = path.extname(filePath);
-  const working = path.join(
-    path.dirname(filePath),
-    `.${path.basename(filePath, extension)}.${randomUUID()}.tagging${extension}`,
-  );
+  const working = path.join(path.dirname(filePath), `.${randomUUID()}.tagging${extension}`);
   await fs.copyFile(filePath, working, fs.constants.COPYFILE_FICLONE);
   try {
     let padded = false;
@@ -453,7 +471,7 @@ async function writeCopy(filePath, edit, before, resized) {
       return changes;
     });
     if (padded) saveWith(working, removeFiller);
-    if (changedSince(before, await fs.stat(filePath))) throw new Error(CHANGED_WHILE_WRITING);
+    if (changedSince(before, await fs.stat(filePath))) throw new FileChanged();
     await fs.rename(working, filePath);
     return changes;
   } catch (error) {
